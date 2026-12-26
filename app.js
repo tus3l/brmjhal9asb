@@ -1,0 +1,180 @@
+// منطق المراجعة والاختبار، مشترك بين كل الأقسام. كل صفحة قسم تعرف window.COURSE و window.UNITS قبله
+{
+const U = window.UNITS, app = document.getElementById('app');
+const {key: KEY, names: NAMES, icons: ICONS} = window.COURSE;
+const HUES = ['#2457d6','#101418','#c43d27','#0f716a'];
+const LET = ['أ','ب','ج','د'];
+
+// حفظ التقدم في نفس المتصفح
+let S = {best:{}, wrong:[], pick:U.map((_,i)=>i), count:20, mode:'now', quiz:null};
+try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// يعزل الكلمات الإنجليزية والأكواد حتى ما ينقلب ترتيبها داخل النص العربي
+const RUN = /(?:content:\/\/|(?:\d+ )?[@<\/#._\d]*[A-Za-z])[\w.@:\/<>()\-+*#?=,]*(?: [A-Za-z0-9<][\w.@:\/<>()\-+*#?=,]*)*/g;
+const T = s => {
+  let out = '', last = 0;
+  for (const m of s.matchAll(RUN)) {
+    let r = m[0];
+    for (;;) {
+      const c = r.at(-1);
+      if (/[.,:?]/.test(c) || (c === ')' && r.split(')').length > r.split('(').length) || c === '(') r = r.slice(0, -1); else break;
+    }
+    out += esc(s.slice(last, m.index)) + '<bdi dir="ltr">' + esc(r) + '</bdi>';
+    last = m.index + r.length;
+  }
+  return out + esc(s.slice(last));
+};
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const Q = id => { const [u, i] = id.split('-').map(Number), q = U[u].q[i]; return {u, text:q[0], opts: Array.isArray(q[1]) ? q[1] : ['صح','خطأ'], right: Array.isArray(q[1]) ? 0 : (q[1] ? 0 : 1), tf: !Array.isArray(q[1]), why: q[2]}; };
+S.wrong = S.wrong.filter(id => { const [u, i] = id.split('-'); return U[u]?.q[i]; });
+const units = n => n + (n <= 10 ? ' وحدات' : ' وحدة'), half = U.length / 2;
+const nq = n => n === 1 ? 'سؤال واحد' : n === 2 ? 'سؤالان' : n <= 10 ? n + ' أسئلة' : n + ' سؤالا';
+
+function start(ids, mode = S.mode) {
+  S.quiz = {mode, at:0, done:false, items: shuffle(ids).map(id => ({id, order: Q(id).tf ? [0,1] : shuffle([0,1,2,3]), ans:null}))};
+  save(); go('quiz');
+}
+const allOf = us => us.flatMap(u => U[u].q.map((_, i) => u + '-' + i));
+// يوزع الأسئلة بالتساوي على الوحدات المختارة
+function sample(us, n) {
+  const piles = shuffle(us).map(u => shuffle(allOf([u]))), out = [];
+  while (out.length < n && piles.some(p => p.length)) for (const p of piles) if (p.length && out.length < n) out.push(p.pop());
+  return out;
+}
+function mark(it) {
+  const ok = it.ans === Q(it.id).right;
+  S.wrong = S.wrong.filter(x => x !== it.id);
+  if (!ok) S.wrong.push(it.id);
+}
+function finish() {
+  const z = S.quiz; if (z.done) return; z.done = true;
+  if (z.mode === 'end') z.items.forEach(mark);
+  const by = {};
+  z.items.forEach(it => { const q = Q(it.id), b = by[q.u] ??= [0, 0]; b[1]++; if (it.ans === q.right) b[0]++; });
+  for (const u in by) if (by[u][1] === U[u].q.length) S.best[u] = Math.max(S.best[u] || 0, by[u][0]);
+  save();
+}
+
+const VIEWS = {
+home() {
+  const n = Math.min(S.count || 999, allOf(S.pick).length);
+  return `<div class="slab"><div class="wrap hero"><div>
+  <h1 tabindex="-1">راجع واختبر نفسك في ${units(U.length)}</h1>
+  <p>اضغط أي تطبيق في الجوال لمراجعة الوحدة، أو جهز اختبارك من هنا.</p>
+  <fieldset><legend>الوحدات</legend><div class="nums">${U.map((u, i) => `<button id="p${i}" data-pick="${i}" aria-pressed="${S.pick.includes(i)}" aria-label="الوحدة ${i+1}: ${esc(u.t)}" title="${esc(u.t)}">${i+1}</button>`).join('')}</div>
+  <div class="short"><button id="all" data-set="0,${U.length}">الكل</button><button id="h1" data-set="0,${half}">الوحدات 1-${half}</button><button id="h2" data-set="${half},${U.length}">الوحدات ${half+1}-${U.length}</button><button id="none" data-set="0,0">إلغاء التحديد</button></div></fieldset>
+  <fieldset><legend>عدد الأسئلة</legend><div class="seg">${[10,20,40,0].map(c => `<button id="c${c}" data-count="${c}" aria-pressed="${S.count===c}">${c || 'كل الأسئلة'}</button>`).join('')}</div></fieldset>
+  <fieldset><legend>متى تظهر الإجابة؟</legend><div class="seg"><button id="m1" data-mode="now" aria-pressed="${S.mode==='now'}">بعد كل سؤال</button><button id="m2" data-mode="end" aria-pressed="${S.mode==='end'}">في نهاية الاختبار</button></div></fieldset>
+  <div class="seg"><button class="main go" id="go" data-act="start" ${n ? '' : 'disabled'}>${n ? 'ابدأ الاختبار: ' + nq(n) : 'اختر وحدة واحدة على الأقل'}</button>${S.quiz && !S.quiz.done ? '<button class="go" data-go="quiz">أكمل اختبارك السابق</button>' : ''}</div>
+  </div>
+  <div class="phone"><div class="screen"><div class="bar"><span>${new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</span><span class="cam"></span><span>${units(U.length)}</span></div>
+  <div class="apps">${U.map((u, i) => { const w = S.wrong.filter(x => x.startsWith(i + '-')).length;
+    return `<button class="app" data-go="unit-${i+1}" aria-label="راجع الوحدة ${i+1}: ${esc(u.t)}${w ? '، عندك فيها ' + w + ' من الأخطاء' : ''}"><i style="background:${HUES[i % 4]}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[i]}</svg></i>${w ? `<em>${w}</em>` : ''}<span>${i+1}. ${NAMES[i]}</span></button>`; }).join('')}</div></div></div>
+  </div></div>
+  <div class="wrap sec"><h2>كل الوحدات</h2><div class="list">${U.map((u, i) => `<div class="row"><div><b>${i+1}. ${T(u.t)}</b><small>${S.best[i] != null ? `أفضل نتيجة: ${S.best[i]} من ${u.q.length}` : `${u.q.length} سؤالا، لم تختبرها كاملة بعد`}</small></div><button data-go="unit-${i+1}">راجع</button><button data-unit="${i}">اختبر</button></div>`).join('')}</div></div>`;
+},
+unit(k) {
+  const u = U[k];
+  return `<div class="slab"><div class="wrap head"><div><p>الوحدة ${k+1}</p><h1 tabindex="-1">${T(u.t)}</h1></div><button class="main go" data-unit="${k}">اختبر نفسك: ${nq(u.q.length)}</button></div></div>
+  <div class="wrap"><div class="sec cols">${u.s.map(([h, p]) => `<section><h2>${T(h)}</h2><ul>${p.map(x => `<li>${T(x)}</li>`).join('')}</ul></section>`).join('')}</div>
+  <div class="two"><section><h2>${T(u.tb.h)}</h2><div class="scroll"><table><thead><tr>${u.tb.c.map(c => `<th scope="col">${T(c)}</th>`).join('')}</tr></thead><tbody>${u.tb.r.map(r => `<tr>${r.map(c => `<td>${T(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>
+  <section><h2>أخطاء شائعة انتبه لها</h2><ul>${u.m.map(x => `<li>${T(x)}</li>`).join('')}</ul></section></div>
+  <section class="terms sec"><h2>مصطلحات الوحدة</h2><dl>${u.g.map(term).join('')}</dl></section>
+  <div class="nav"><button class="main" data-unit="${k}">اختبر نفسك في الوحدة</button>${k ? `<button data-go="unit-${k}">السابقة: ${NAMES[k-1]}</button>` : ''}${k < U.length - 1 ? `<button data-go="unit-${k+2}">التالية: ${NAMES[k+1]}</button>` : ''}</div></div>`;
+},
+terms() {
+  return `<div class="wrap sec"><h1 tabindex="-1">المصطلحات</h1><input type="search" id="find" placeholder="ابحث بالعربي أو الإنجليزي" aria-label="ابحث في المصطلحات"><dl id="tl"></dl></div>`;
+},
+mistakes() {
+  const w = S.wrong;
+  if (!w.length) return `<div class="wrap sec empty"><h1 tabindex="-1">ما عندك أخطاء محفوظة</h1><p>أي سؤال تخطئ فيه ينحفظ هنا مع إجابته الصحيحة. إذا جاوبت عليه صح في اختبار ثاني ينحذف من القائمة.</p><button class="main" data-go="home">جهز اختبارا</button></div>`;
+  return `<div class="wrap quiz"><h1 tabindex="-1">أخطاؤك المحفوظة: ${nq(w.length)}</h1><p>السؤال ينحذف من هنا إذا جاوبت عليه صح.</p><div class="act"><button class="main" data-act="retry">اختبرني في أخطائي</button></div><div class="sec">${w.slice().reverse().map(id => wrongRow(id)).join('')}</div></div>`;
+},
+quiz() {
+  const z = S.quiz;
+  if (!z) return `<div class="wrap sec empty"><h1 tabindex="-1">ما فيه اختبار شغال</h1><p>اختر الوحدات وعدد الأسئلة من الرئيسية.</p><button class="main" data-go="home">الرئيسية</button></div>`;
+  if (z.done) return result(z);
+  const it = z.items[z.at], q = Q(it.id), n = z.items.length, shown = z.mode === 'now' && it.ans != null, lastQ = z.at === n - 1;
+  const left = z.items.filter(x => x.ans == null).length;
+  return `<div class="wrap quiz"><div class="top"><span>سؤال ${z.at+1} من ${n}</span><button data-act="quit">إنهاء الاختبار</button></div>
+  <div class="prog"><i style="width:${(z.at + (shown ? 1 : 0)) / n * 100}%"></i></div>
+  <h1 tabindex="-1">${T(q.text)}</h1><p>الوحدة ${q.u+1}: ${T(U[q.u].t)}${q.tf ? '. صح أم خطأ؟' : ''}</p>
+  <div class="opts">${it.order.map((o, i) => { const ok = shown && o === q.right, no = shown && o === it.ans && !ok;
+    return `<button class="opt${ok ? ' ok' : no ? ' no' : ''}" id="o${i}" data-opt="${o}" ${shown ? 'disabled' : `aria-pressed="${it.ans === o}"`}><i>${LET[i]}</i><span>${T(q.opts[o])}</span>${ok ? '<b>✓ الإجابة الصحيحة</b>' : no ? '<b>✗ إجابتك</b>' : ''}</button>`; }).join('')}</div>
+  <div aria-live="polite">${shown ? `<div class="why"><h3 class="${it.ans === q.right ? 'good' : 'bad'}">${it.ans === q.right ? 'إجابتك صحيحة' : 'إجابتك غير صحيحة'}</h3><p>${T(q.why)}</p></div>` : ''}</div>
+  <div class="act">${z.mode === 'end' && z.at ? '<button data-act="prev">السابق</button>' : ''}
+  ${lastQ ? `<button class="main" id="next" data-act="finish" ${z.mode === 'now' && !shown ? 'disabled' : ''}>${z.mode === 'end' && left ? `سلم الاختبار (باقي ${nq(left)} بدون إجابة)` : 'اعرض النتيجة'}</button>` : `<button class="main" id="next" data-act="next" ${z.mode === 'now' && !shown ? 'disabled' : ''}>${z.mode === 'end' && it.ans == null ? 'تخط السؤال' : 'السؤال التالي'}</button>`}</div></div>`;
+}};
+const term = ([a, b]) => `<div><dt>${T(a)}</dt><dd>${T(b)}</dd></div>`;
+function wrongRow(id, ans) {
+  const q = Q(id);
+  return `<div class="wrong"><h3>${T(q.text)}</h3>${ans === undefined ? '' : `<p class="bad">إجابتك: ${ans == null ? 'بدون إجابة' : T(q.opts[ans])}</p>`}<p class="good"><b>الصحيح: ${T(q.opts[q.right])}</b></p><p>${T(q.why)} <button data-go="unit-${q.u+1}">راجع الوحدة ${q.u+1}</button></p></div>`;
+}
+function result(z) {
+  const n = z.items.length, bad = z.items.filter(it => it.ans !== Q(it.id).right), ok = n - bad.length, pc = Math.round(ok / n * 100), by = {};
+  z.items.forEach(it => { const q = Q(it.id), b = by[q.u] ??= [0, 0]; b[1]++; if (it.ans === q.right) b[0]++; });
+  const msg = pc >= 90 ? 'ممتاز، المادة ثابتة عندك.' : pc >= 70 ? 'جيد جدا. راجع الأسئلة اللي تحت وتكمل.' : pc >= 50 ? 'نص الطريق. ركز على الوحدات الأقل في الأعمدة.' : 'ارجع لملخص الوحدات أولا، ثم أعد الاختبار.';
+  return `<div class="slab"><div class="wrap res"><div class="score">${pc}%</div><div><h1 tabindex="-1">أجبت ${ok} من ${n}</h1><p>${msg}</p><div class="act">${bad.length ? '<button class="main" data-act="again">أعد الأسئلة الخاطئة</button>' : ''}<button data-go="home">اختبار جديد</button></div></div></div></div>
+  <div class="wrap quiz">${Object.keys(by).length > 1 ? `<h2>نتيجتك في كل وحدة</h2><div class="bars">${Object.keys(by).map(u => `<div><span>${+u+1}. ${NAMES[u]}</span><u><i style="width:${by[u][0] / by[u][1] * 100}%"></i></u><span>${by[u][0]}/${by[u][1]}</span></div>`).join('')}</div>` : ''}
+  ${bad.length ? `<div class="sec"><h2>الأسئلة اللي أخطأت فيها</h2>${bad.map(it => wrongRow(it.id, it.ans)).join('')}</div>` : ''}</div>`;
+}
+
+function route() {
+  const h = location.hash.slice(1), m = h.match(/^unit-(\d+)$/), k = m && +m[1] - 1;
+  return m && U[k] ? ['unit', k] : VIEWS[h] && h !== 'unit' ? [h] : ['home'];
+}
+function draw(keep) {
+  const [v, k] = route(), id = keep && document.activeElement?.id;
+  app.innerHTML = VIEWS[v](k);
+  for (const x of ['home','mistakes','terms']) { const b = document.getElementById('n-' + x); v === x ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
+  document.getElementById('n-mistakes').textContent = 'أخطائي' + (S.wrong.length ? ` (${S.wrong.length})` : '');
+  if (v === 'terms') { const f = document.getElementById('find'); f.oninput = filter; filter(); }
+  if (keep) { if (id) document.getElementById(id)?.focus({preventScroll:true}); }
+  else { scrollTo(0, 0); if (booted) app.querySelector('h1')?.focus({preventScroll:true}); }
+}
+function filter() {
+  const s = document.getElementById('find').value.trim().toLowerCase(), all = U.flatMap(u => u.g).filter(([a, b]) => (a + ' ' + b).toLowerCase().includes(s));
+  document.getElementById('tl').innerHTML = all.map(term).join('') || '<p>ما لقينا مصطلحا بهذا الاسم. جرب كلمة أقصر.</p>';
+}
+function go(h) { if (location.hash.slice(1) === h) draw(); else location.hash = h; }
+let booted = false;
+addEventListener('hashchange', () => draw());
+
+app.parentElement.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  const d = b.dataset, z = S.quiz;
+  if (d.go) return go(d.go);
+  if (d.unit) return start(allOf([+d.unit]));
+  if (d.pick) { const i = +d.pick; S.pick = S.pick.includes(i) ? S.pick.filter(x => x !== i) : [...S.pick, i].sort((a, b) => a - b); save(); return draw(true); }
+  if (d.set) { const [a, c] = d.set.split(',').map(Number); S.pick = U.map((_, i) => i).filter(i => i >= a && i < c); save(); return draw(true); }
+  if (d.count) { S.count = +d.count; save(); return draw(true); }
+  if (d.mode) { S.mode = d.mode; save(); return draw(true); }
+  if (d.opt) {
+    const it = z.items[z.at]; it.ans = +d.opt;
+    if (z.mode === 'now') { mark(it); save(); draw(true); document.getElementById('next').focus({preventScroll:true}); document.getElementById('next').scrollIntoView({block:'nearest'}); }
+    else { save(); draw(true); }
+    return;
+  }
+  const act = {
+    start: () => start(sample(S.pick, S.count || 999)),
+    retry: () => start(S.wrong, 'now'),
+    again: () => start(z.items.filter(it => it.ans !== Q(it.id).right).map(it => it.id), 'now'),
+    next: () => { z.at++; save(); draw(); },
+    prev: () => { z.at--; save(); draw(); },
+    finish: () => { finish(); draw(); },
+    quit: () => { // يحسب الأسئلة اللي جاوبت عليها فقط
+      z.items = z.items.filter(it => it.ans != null);
+      if (z.items.length) { finish(); draw(); } else { S.quiz = null; save(); go('home'); }
+    }}[d.act];
+  if (act) act();
+});
+// لوحة المفاتيح: 1-4 لاختيار الإجابة
+addEventListener('keydown', e => {
+  if (route()[0] !== 'quiz' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const b = /^[1-4]$/.test(e.key) && document.getElementById('o' + (e.key - 1));
+  if (b) b.click();
+});
+draw(); booted = true;
+}
