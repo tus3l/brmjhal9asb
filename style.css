@@ -91,7 +91,7 @@ input[type=search]{width:100%;max-width:460px;min-height:48px;font-size:17px;bor
 .biz .nums{grid-template-columns:repeat(4,minmax(0,1fr));max-width:300px}
 /* قسم الإنجليزي */
 .eng{--acc:#a9cbff;--slab:light-dark(var(--acc),#1f262d);--btn:light-dark(#101418,var(--acc));--pick:light-dark(#e3eeff,#1b3052)}
-.pic{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:16px}.pic svg{display:block;width:100%;max-height:300px}
+.pic{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:16px}.pic img{display:block;margin-inline:auto;max-width:100%;height:auto}
 header a{color:inherit;display:inline-flex;align-items:center;min-height:44px;padding-inline:12px;border-radius:10px;text-decoration:none}
 header a:hover{text-decoration:underline;text-underline-offset:4px}
 /* صفحة اختيار القسم */
