@@ -104,6 +104,7 @@ header a:hover{text-decoration:underline;text-underline-offset:4px}
 .door p{max-width:40ch}
 .door b{background:var(--btn);color:var(--btnt);border-radius:10px;padding:12px 28px;font-size:18px;font-weight:600}
 .door:hover b{opacity:.88}
+.door.closed{cursor:not-allowed}.door.closed ul{opacity:.35}.door.closed b,.door.closed:hover b{background:none;color:inherit;border:2px dashed currentColor;opacity:1}
 .door ul{list-style:none;padding:0;margin-block:12px 28px;display:grid;grid-template-columns:repeat(4,52px);gap:12px}
 .door li{margin:0;width:52px;height:52px;border-radius:15px;display:grid;place-items:center;color:#fff}
 .door svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
