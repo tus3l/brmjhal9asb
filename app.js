@@ -12,14 +12,14 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 
 const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 // يعزل الكلمات الإنجليزية والأكواد حتى ما ينقلب ترتيبها داخل النص العربي
-const RUN = /(?:content:\/\/|(?:\d+ )?[@<\/#._\d]*[A-Za-z])[\w.@:\/<>()\-+*#?=,]*(?: [A-Za-z0-9<][\w.@:\/<>()\-+*#?=,]*)*/g;
+const RUN = EXAM ? /[A-Za-z][\w'’,.?()\-]*(?: [A-Za-z0-9][\w'’,.?()\-]*)*/g : /(?:content:\/\/|(?:\d+ )?[@<\/#._\d]*[A-Za-z])[\w.@:\/<>()\-+*#?=,]*(?: [A-Za-z0-9<][\w.@:\/<>()\-+*#?=,]*)*/g;
 const T = s => {
   let out = '', last = 0;
   for (const m of s.matchAll(RUN)) {
     let r = m[0];
     for (;;) {
       const c = r.at(-1);
-      if (/[.,:?]/.test(c) || (c === ')' && r.split(')').length > r.split('(').length) || c === '(') r = r.slice(0, -1); else break;
+      if ((EXAM ? /[.,:]/ : /[.,:?]/).test(c) || (c === ')' && r.split(')').length > r.split('(').length) || c === '(') r = r.slice(0, -1); else break;
     }
     out += esc(s.slice(last, m.index)) + '<bdi dir="ltr">' + esc(r) + '</bdi>';
     last = m.index + r.length;
@@ -60,7 +60,18 @@ function finish() {
   save();
 }
 
+// جدول قسم الشرح: الخلايا الإنجليزية تظهر من اليسار لليمين
+const grid = ([head, ...rows]) => `<div class="scroll"><table><thead><tr>${head.map(c => `<th scope="col">${T(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${X(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 const VIEWS = {
+rules() {
+  const R = window.RULES, on = S.quiz && !S.quiz.done, n = U[0].q.length;
+  const btn = `<button class="main go" data-act="fresh">${on ? `أكمل الاختبار: سؤال ${S.quiz.at + 1} من ${S.quiz.items.length}` : 'ابدأ الاختبار: ' + nq(n)}</button>`;
+  return `<div class="slab"><div class="wrap head"><div><h1 tabindex="-1">شرح القواعد</h1><p>كل القواعد اللي تحتاجها في الأسئلة. راجعها ثم ابدأ الاختبار.</p></div>${btn}</div></div>
+  <div class="wrap"><section class="sec"><h2>الجدول الأساسي</h2><p class="lead">احفظ هذا الجدول أولا، أغلب الأسئلة عليه.</p>${grid(R.main)}</section>
+  <div class="sec cols">${R.list.map((r, i) => `<section class="rule" id="rule${i}"><h2 tabindex="-1">${i+1}. ${T(r.h)}</h2><ul>${r.p.map(x => `<li>${T(x)}</li>`).join('')}</ul>${r.t ? grid(r.t) : ''}${r.ex ? `<div class="ex">${r.ex.map(([a, b]) => `<p dir="ltr" lang="en">${esc(a)}</p><p>${T(b)}</p>`).join('')}</div>` : ''}</section>`).join('')}</div>
+  <section class="terms"><h2>كلمات الأسئلة</h2><dl class="words">${R.words.map(([a, b]) => `<div><dt>${X(a)}</dt><dd>${b}</dd></div>`).join('')}</dl></section>
+  <div class="nav">${btn}</div></div>`;
+},
 home() {
   const n = Math.min(S.count || 999, allOf(S.pick).length);
   return `<div class="slab"><div class="wrap hero"><div>
@@ -92,7 +103,7 @@ terms() {
 },
 mistakes() {
   const w = S.wrong;
-  if (!w.length) return `<div class="wrap sec empty"><h1 tabindex="-1">ما عندك أخطاء محفوظة</h1><p>أي سؤال تخطئ فيه ينحفظ هنا مع إجابته الصحيحة. إذا جاوبت عليه صح في اختبار ثاني ينحذف من القائمة.</p><button class="main" data-go="home">${EXAM ? 'ابدأ الاختبار' : 'جهز اختبارا'}</button></div>`;
+  if (!w.length) return `<div class="wrap sec empty"><h1 tabindex="-1">ما عندك أخطاء محفوظة</h1><p>أي سؤال تخطئ فيه ينحفظ هنا مع إجابته الصحيحة. إذا جاوبت عليه صح في اختبار ثاني ينحذف من القائمة.</p><button class="main" ${EXAM ? 'data-act="fresh">ابدأ الاختبار' : 'data-go="home">جهز اختبارا'}</button></div>`;
   return `<div class="wrap quiz"><h1 tabindex="-1">أخطاؤك المحفوظة: ${nq(w.length)}</h1><p>السؤال ينحذف من هنا إذا جاوبت عليه صح.</p><div class="act"><button class="main" data-act="retry">اختبرني في أخطائي</button></div><div class="sec">${w.slice().reverse().map(id => wrongRow(id)).join('')}</div></div>`;
 },
 quiz() {
@@ -111,42 +122,47 @@ quiz() {
   ${lastQ ? `<button class="main" id="next" data-act="finish" ${z.mode === 'now' && !shown ? 'disabled' : ''}>${z.mode === 'end' && left ? `سلم الاختبار (باقي ${nq(left)} بدون إجابة)` : 'اعرض النتيجة'}</button>` : `<button class="main" id="next" data-act="next" ${z.mode === 'now' && !shown ? 'disabled' : ''}>${z.mode === 'end' && it.ans == null ? 'تخط السؤال' : 'السؤال التالي'}</button>`}</div></div>`;
 }};
 const term = ([a, b]) => `<div><dt>${T(a)}</dt><dd>${T(b)}</dd></div>`;
+// القاعدة المرتبطة بالسؤال، أو -1
+const ruleOf = id => EXAM ? window.RULES.list.findIndex(r => r.q.includes(+id.split('-')[1])) : -1;
 function wrongRow(id, ans) {
   const q = Q(id);
-  return `<div class="wrong"><h3${LTR}>${X(q.text)}</h3>${ans === undefined ? '' : `<p class="bad">إجابتك: ${ans == null ? 'بدون إجابة' : X(q.opts[ans])}</p>`}<p class="good"><b>الصحيح: ${X(q.opts[q.right])}</b></p><p>${T(q.why)}${EXAM ? '' : ` <button data-go="unit-${q.u+1}">راجع الوحدة ${q.u+1}</button>`}</p></div>`;
+  return `<div class="wrong"><h3${LTR}>${X(q.text)}</h3>${ans === undefined ? '' : `<p class="bad">إجابتك: ${ans == null ? 'بدون إجابة' : X(q.opts[ans])}</p>`}<p class="good"><b>الصحيح: ${X(q.opts[q.right])}</b></p><p>${T(q.why)}${EXAM ? '' : ` <button data-go="unit-${q.u+1}">راجع الوحدة ${q.u+1}</button>`}${ruleOf(id) < 0 ? '' : ` <button data-go="rule-${ruleOf(id) + 1}">راجع القاعدة</button>`}</p></div>`;
 }
 function result(z) {
   const n = z.items.length, bad = z.items.filter(it => it.ans !== Q(it.id).right), ok = n - bad.length, pc = Math.round(ok / n * 100), by = {};
   z.items.forEach(it => { const q = Q(it.id), b = by[q.u] ??= [0, 0]; b[1]++; if (it.ans === q.right) b[0]++; });
   const msg = pc >= 90 ? 'ممتاز، المادة ثابتة عندك.' : pc >= 70 ? 'جيد جدا. راجع الأسئلة اللي تحت وتكمل.' : EXAM ? 'شف الإجابات الصحيحة تحت، ثم أعد الأسئلة اللي أخطأت فيها.' : pc >= 50 ? 'نص الطريق. ركز على الوحدات الأقل في الأعمدة.' : 'ارجع لملخص الوحدات أولا، ثم أعد الاختبار.';
-  return `<div class="slab"><div class="wrap res"><div class="score">${pc}%</div><div><h1 tabindex="-1">أجبت ${ok} من ${n}</h1><p>${msg}</p><div class="act">${bad.length ? '<button class="main" data-act="again">أعد الأسئلة الخاطئة</button>' : ''}<button data-go="home">اختبار جديد</button></div></div></div></div>
+  return `<div class="slab"><div class="wrap res"><div class="score">${pc}%</div><div><h1 tabindex="-1">أجبت ${ok} من ${n}</h1><p>${msg}</p><div class="act">${bad.length ? '<button class="main" data-act="again">أعد الأسئلة الخاطئة</button>' : ''}<button data-${EXAM ? 'act="fresh"' : 'go="home"'}>اختبار جديد</button></div></div></div></div>
   <div class="wrap quiz">${Object.keys(by).length > 1 ? `<h2>نتيجتك في كل وحدة</h2><div class="bars">${Object.keys(by).map(u => `<div><span>${+u+1}. ${NAMES[u]}</span><u><i style="width:${by[u][0] / by[u][1] * 100}%"></i></u><span>${by[u][0]}/${by[u][1]}</span></div>`).join('')}</div>` : ''}
   ${bad.length ? `<div class="sec"><h2>الأسئلة اللي أخطأت فيها</h2>${bad.map(it => wrongRow(it.id, it.ans)).join('')}</div>` : ''}</div>`;
 }
 
 function route() {
-  const h = location.hash.slice(1), m = h.match(/^unit-(\d+)$/), k = m && +m[1] - 1;
+  const h = location.hash.slice(1), r = EXAM && h.match(/^rule-(\d+)$/);
+  if (EXAM ? r : h === 'rules') return EXAM ? ['rules', r[1] - 1] : ['home'];
+  const m = h.match(/^unit-(\d+)$/), k = m && +m[1] - 1;
   return m && U[k] ? ['unit', k] : VIEWS[h] && h !== 'unit' ? [h] : ['home'];
 }
-// قسم الاختبار فقط: يدخل على الأسئلة مباشرة، أو يكمل اختبارا ما خلص
+// قسم الإنجليزي: يفتح على الشرح، والاختبار يبدأ بكل الأسئلة أو يكمل اختبارا ما خلص
 function exam() {
   // اختبار محفوظ ما فيه كل الأسئلة (مثلا قبل إضافة أسئلة جديدة): يبدأ من جديد بالكل
   if (!booted && S.quiz && !S.quiz.done && S.quiz.items.length !== U[0].q.length) S.quiz = null;
   const v = route()[0];
-  if (v === 'mistakes' || (v === 'quiz' && S.quiz)) return false;
-  if (!S.quiz || S.quiz.done) S.quiz = {mode:'now', at:0, done:false, items: pack(allOf([0]))};
-  save();
-  if (v !== 'quiz') location.replace('#quiz');
-  return v !== 'quiz';
+  if (v === 'quiz' && !S.quiz) { S.quiz = {mode:'now', at:0, done:false, items: pack(allOf([0]))}; save(); }
+  if (['rules','quiz','mistakes'].includes(v)) return false;
+  location.replace('#rules');
+  return true;
 }
 function draw(keep) {
   if (EXAM && exam()) return;
   const [v, k] = route(), id = keep && document.activeElement?.id;
   app.innerHTML = VIEWS[v](k);
-  for (const x of ['home','quiz','mistakes','terms']) { const b = document.getElementById('n-' + x); if (b) v === x ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
+  for (const x of ['home','rules','quiz','mistakes','terms']) { const b = document.getElementById('n-' + x); if (b) v === x ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
   document.getElementById('n-mistakes').textContent = 'أخطائي' + (S.wrong.length ? ` (${S.wrong.length})` : '');
   if (v === 'terms') { const f = document.getElementById('find'); f.oninput = filter; filter(); }
-  if (keep) { if (id) document.getElementById(id)?.focus({preventScroll:true}); }
+  const at = v === 'rules' && document.getElementById('rule' + k);
+  if (at) { at.scrollIntoView(); at.querySelector('h2').focus({preventScroll:true}); }
+  else if (keep) { if (id) document.getElementById(id)?.focus({preventScroll:true}); }
   else { scrollTo(0, 0); if (booted) app.querySelector('h1')?.focus({preventScroll:true}); }
 }
 function filter() {
@@ -178,6 +194,7 @@ app.parentElement.addEventListener('click', e => {
     again: () => start(z.items.filter(it => it.ans !== Q(it.id).right).map(it => it.id), 'now'),
     next: () => { z.at++; save(); draw(); },
     prev: () => { z.at--; save(); draw(); },
+    fresh: () => { if (S.quiz?.done) S.quiz = null; go('quiz'); },
     out: () => { location.href = 'index.html'; },
     finish: () => { finish(); draw(); },
     quit: () => { // يحسب الأسئلة اللي جاوبت عليها فقط
