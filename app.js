@@ -107,7 +107,7 @@ quiz() {
   <div class="opts"${LTR}>${it.order.map((o, i) => { const ok = shown && o === q.right, no = shown && o === it.ans && !ok;
     return `<button class="opt${ok ? ' ok' : no ? ' no' : ''}" id="o${i}" data-opt="${o}" ${shown ? 'disabled' : `aria-pressed="${it.ans === o}"`}><i>${LET[i]}</i><span>${X(q.opts[o])}</span>${ok ? '<b>✓ الإجابة الصحيحة</b>' : no ? '<b>✗ إجابتك</b>' : ''}</button>`; }).join('')}</div>
   <div aria-live="polite">${shown ? `<div class="why"><h3 class="${it.ans === q.right ? 'good' : 'bad'}">${it.ans === q.right ? 'إجابتك صحيحة' : 'إجابتك غير صحيحة'}</h3><p>${T(q.why)}</p></div>` : ''}</div>
-  <div class="act">${z.mode === 'end' && z.at ? '<button data-act="prev">السابق</button>' : ''}
+  <div class="act">${EXAM ? (z.at ? '<button data-act="prev">رجوع للسؤال السابق</button>' : '<button data-act="out">رجوع للأقسام</button>') : ''}${!EXAM && z.mode === 'end' && z.at ? '<button data-act="prev">السابق</button>' : ''}
   ${lastQ ? `<button class="main" id="next" data-act="finish" ${z.mode === 'now' && !shown ? 'disabled' : ''}>${z.mode === 'end' && left ? `سلم الاختبار (باقي ${nq(left)} بدون إجابة)` : 'اعرض النتيجة'}</button>` : `<button class="main" id="next" data-act="next" ${z.mode === 'now' && !shown ? 'disabled' : ''}>${z.mode === 'end' && it.ans == null ? 'تخط السؤال' : 'السؤال التالي'}</button>`}</div></div>`;
 }};
 const term = ([a, b]) => `<div><dt>${T(a)}</dt><dd>${T(b)}</dd></div>`;
@@ -130,6 +130,8 @@ function route() {
 }
 // قسم الاختبار فقط: يدخل على الأسئلة مباشرة، أو يكمل اختبارا ما خلص
 function exam() {
+  // اختبار محفوظ ما فيه كل الأسئلة (مثلا قبل إضافة أسئلة جديدة): يبدأ من جديد بالكل
+  if (!booted && S.quiz && !S.quiz.done && S.quiz.items.length !== U[0].q.length) S.quiz = null;
   const v = route()[0];
   if (v === 'mistakes' || (v === 'quiz' && S.quiz)) return false;
   if (!S.quiz || S.quiz.done) S.quiz = {mode:'now', at:0, done:false, items: pack(allOf([0]))};
@@ -176,6 +178,7 @@ app.parentElement.addEventListener('click', e => {
     again: () => start(z.items.filter(it => it.ans !== Q(it.id).right).map(it => it.id), 'now'),
     next: () => { z.at++; save(); draw(); },
     prev: () => { z.at--; save(); draw(); },
+    out: () => { location.href = 'index.html'; },
     finish: () => { finish(); draw(); },
     quit: () => { // يحسب الأسئلة اللي جاوبت عليها فقط
       z.items = z.items.filter(it => it.ans != null);
