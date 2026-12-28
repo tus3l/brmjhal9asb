@@ -6,7 +6,7 @@ const HUES = ['#2457d6','#101418','#c43d27','#0f716a'];
 const LET = ['أ','ب','ج','د'];
 
 // حفظ التقدم في نفس المتصفح
-let S = {best:{}, wrong:[], pick:U.map((_,i)=>i), count:20, mode:'now', quiz:null};
+let S = {best:{}, wrong:[], pick:U.map((_,i)=>i), count:20, rn:20, mode:'now', quiz:null};
 try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
@@ -32,17 +32,25 @@ const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { c
 const Q = id => { const [u, i] = id.split('-').map(Number), q = U[u].q[i]; return {u, text:q[0], opts: Array.isArray(q[1]) ? q[1] : ['صح','خطأ'], right: Array.isArray(q[1]) ? 0 : (q[1] ? 0 : 1), tf: !Array.isArray(q[1]), why: q[2], pic: q[3]}; };
 S.wrong = S.wrong.filter(id => { const [u, i] = id.split('-'); return U[u]?.q[i]; });
 const units = n => n + (n <= 10 ? ' وحدات' : ' وحدة'), half = U.length / 2;
-const nq = n => n === 1 ? 'سؤال واحد' : n === 2 ? 'سؤالان' : n <= 10 ? n + ' أسئلة' : n + ' سؤالا';
+const nq = n => n === 1 ? 'سؤال واحد' : n === 2 ? 'سؤالان' : n <= 10 ? n + ' أسئلة' : n > 99 && n % 100 < 3 ? n + ' سؤال' : n > 99 && n % 100 < 11 ? n + ' أسئلة' : n + ' سؤالا';
 
 const pack = ids => shuffle(ids).map(id => ({id, order: Q(id).tf ? [0,1] : shuffle([0,1,2,3]), ans:null}));
 function start(ids, mode = S.mode) {
-  S.quiz = {mode, at:0, done:false, items: pack(ids)};
+  S.quiz = {kind:1, mode, at:0, done:false, items: pack(ids)};
   save(); go('quiz');
 }
 const allOf = us => us.flatMap(u => U[u].q.map((_, i) => u + '-' + i));
 // يوزع الأسئلة بالتساوي على الوحدات المختارة
 function sample(us, n) {
   const piles = shuffle(us).map(u => shuffle(allOf([u]))), out = [];
+  while (out.length < n && piles.some(p => p.length)) for (const p of piles) if (p.length && out.length < n) out.push(p.pop());
+  return out;
+}
+// قسم الإنجليزي: يخلط من كل نوع بالتساوي (صور، صح وخطأ، خيارات، كلمتين ناقصة)
+function mixed(n) {
+  const by = {}, out = [];
+  U[1].q.forEach((q, i) => (by[q[5]] ??= []).push('1-' + i));
+  const piles = shuffle(Object.values(by)).map(shuffle);
   while (out.length < n && piles.some(p => p.length)) for (const p of piles) if (p.length && out.length < n) out.push(p.pop());
   return out;
 }
@@ -64,13 +72,15 @@ function finish() {
 const grid = ([head, ...rows]) => `<div class="scroll"><table><thead><tr>${head.map(c => `<th scope="col">${T(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${X(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 const VIEWS = {
 rules() {
-  const R = window.RULES, on = S.quiz && !S.quiz.done, n = U[0].q.length;
-  const btn = `<button class="main go" data-act="fresh">${on ? `أكمل الاختبار: سؤال ${S.quiz.at + 1} من ${S.quiz.items.length}` : 'ابدأ الاختبار: ' + nq(n)}</button>`;
-  return `<div class="slab"><div class="wrap head"><div><h1 tabindex="-1">شرح القواعد</h1><p>كل القواعد اللي تحتاجها في الأسئلة. راجعها ثم ابدأ الاختبار.</p></div>${btn}</div></div>
+  const R = window.RULES, on = S.quiz && !S.quiz.done, N = U[1].q.length;
+  return `<div class="slab"><div class="wrap head"><div><h1 tabindex="-1">شرح القواعد</h1><p>كل القواعد اللي تحتاجها في الأسئلة. راجعها ثم اختبر نفسك.</p></div><button class="main go" data-go="tests">روح للاختبارات</button></div></div>
   <div class="wrap"><section class="sec"><h2>الجدول الأساسي</h2><p class="lead">احفظ هذا الجدول أولا، أغلب الأسئلة عليه.</p>${grid(R.main)}</section>
   <div class="sec cols">${R.list.map((r, i) => `<section class="rule" id="rule${i}"><h2 tabindex="-1">${i+1}. ${T(r.h)}</h2><ul>${r.p.map(x => `<li>${T(x)}</li>`).join('')}</ul>${r.t ? grid(r.t) : ''}${r.ex ? `<div class="ex">${r.ex.map(([a, b]) => `<p dir="ltr" lang="en">${esc(a)}</p><p>${T(b)}</p>`).join('')}</div>` : ''}</section>`).join('')}</div>
   <section class="terms"><h2>كلمات الأسئلة</h2><dl class="words">${R.words.map(([a, b]) => `<div><dt>${X(a)}</dt><dd>${b}</dd></div>`).join('')}</dl></section>
-  <div class="nav">${btn}</div></div>`;
+  <section class="sec" id="tests"><h2 tabindex="-1">اختبر نفسك</h2>${on ? `<button data-go="quiz">أكمل اختبارك السابق: سؤال ${S.quiz.at + 1} من ${S.quiz.items.length}</button>` : ''}
+  <div class="tests"><div><button class="main go" data-act="period">أسئلة الفترة الأولى والثانية</button><p>${nq(U[0].q.length)}، تطلع لك كلها بترتيب مختلف كل مرة.</p></div>
+  <div><button class="main go" id="rgo" data-act="random">أسئلة عشوائية: ${nq(S.rn)}</button><p>يختار لك من ${nq(N)}: صور، وصح وخطأ، وخيارات، وجمل فيها كلمتين ناقصة.</p>
+  <label for="num">كم سؤال تبي؟</label><div class="seg"><input type="text" id="num" maxlength="3" inputmode="numeric" autocomplete="off" value="${S.rn}">${[10, 20, 30, 50, N].map(c => `<button id="r${c}" data-rn="${c}" aria-pressed="${S.rn === c}">${c === N ? 'الكل' : c}</button>`).join('')}</div></div></div></section></div>`;
 },
 home() {
   const n = Math.min(S.count || 999, allOf(S.pick).length);
@@ -114,16 +124,16 @@ quiz() {
   const left = z.items.filter(x => x.ans == null).length;
   return `<div class="wrap quiz"><div class="top"><span>سؤال ${z.at+1} من ${n}</span><button data-act="quit">إنهاء الاختبار</button></div>
   <div class="prog"><i style="width:${(z.at + (shown ? 1 : 0)) / n * 100}%"></i></div>
-  <h1 tabindex="-1"${LTR}>${X(q.text)}</h1><p>${EXAM ? (q.tf ? 'شف الصورة: صح أم خطأ؟' : '') : `الوحدة ${q.u+1}: ${T(U[q.u].t)}${q.tf ? '. صح أم خطأ؟' : ''}`}</p>${q.pic ? `<div class="pic">${q.pic}</div>` : ''}
+  <h1 tabindex="-1"${LTR}>${X(q.text)}</h1><p>${EXAM ? (q.tf ? (q.pic ? 'شف الصورة: صح أم خطأ؟' : 'هل الجملة مكتوبة صح؟') : '') : `الوحدة ${q.u+1}: ${T(U[q.u].t)}${q.tf ? '. صح أم خطأ؟' : ''}`}</p>${q.pic ? `<div class="pic">${q.pic}</div>` : ''}
   <div class="opts"${LTR}>${it.order.map((o, i) => { const ok = shown && o === q.right, no = shown && o === it.ans && !ok;
     return `<button class="opt${ok ? ' ok' : no ? ' no' : ''}" id="o${i}" data-opt="${o}" ${shown ? 'disabled' : `aria-pressed="${it.ans === o}"`}><i>${LET[i]}</i><span>${X(q.opts[o])}</span>${ok ? '<b>✓ الإجابة الصحيحة</b>' : no ? '<b>✗ إجابتك</b>' : ''}</button>`; }).join('')}</div>
   <div aria-live="polite">${shown ? `<div class="why"><h3 class="${it.ans === q.right ? 'good' : 'bad'}">${it.ans === q.right ? 'إجابتك صحيحة' : 'إجابتك غير صحيحة'}</h3><p>${T(q.why)}</p></div>` : ''}</div>
-  <div class="act">${EXAM ? (z.at ? '<button data-act="prev">رجوع للسؤال السابق</button>' : '<button data-act="out">رجوع للأقسام</button>') : ''}${!EXAM && z.mode === 'end' && z.at ? '<button data-act="prev">السابق</button>' : ''}
+  <div class="act">${EXAM ? (z.at ? '<button data-act="prev">رجوع للسؤال السابق</button>' : '<button data-act="out">رجوع للاختبارات</button>') : ''}${!EXAM && z.mode === 'end' && z.at ? '<button data-act="prev">السابق</button>' : ''}
   ${lastQ ? `<button class="main" id="next" data-act="finish" ${z.mode === 'now' && !shown ? 'disabled' : ''}>${z.mode === 'end' && left ? `سلم الاختبار (باقي ${nq(left)} بدون إجابة)` : 'اعرض النتيجة'}</button>` : `<button class="main" id="next" data-act="next" ${z.mode === 'now' && !shown ? 'disabled' : ''}>${z.mode === 'end' && it.ans == null ? 'تخط السؤال' : 'السؤال التالي'}</button>`}</div></div>`;
 }};
 const term = ([a, b]) => `<div><dt>${T(a)}</dt><dd>${T(b)}</dd></div>`;
 // القاعدة المرتبطة بالسؤال، أو -1
-const ruleOf = id => EXAM ? window.RULES.list.findIndex(r => r.q.includes(+id.split('-')[1])) : -1;
+const ruleOf = id => !EXAM ? -1 : id[0] === '1' ? U[1].q[+id.split('-')[1]][4] : window.RULES.list.findIndex(r => r.q.includes(+id.split('-')[1]));
 function wrongRow(id, ans) {
   const q = Q(id);
   return `<div class="wrong"><h3${LTR}>${X(q.text)}</h3>${ans === undefined ? '' : `<p class="bad">إجابتك: ${ans == null ? 'بدون إجابة' : X(q.opts[ans])}</p>`}<p class="good"><b>الصحيح: ${X(q.opts[q.right])}</b></p><p>${T(q.why)}${EXAM ? '' : ` <button data-go="unit-${q.u+1}">راجع الوحدة ${q.u+1}</button>`}${ruleOf(id) < 0 ? '' : ` <button data-go="rule-${ruleOf(id) + 1}">راجع القاعدة</button>`}</p></div>`;
@@ -133,24 +143,24 @@ function result(z) {
   z.items.forEach(it => { const q = Q(it.id), b = by[q.u] ??= [0, 0]; b[1]++; if (it.ans === q.right) b[0]++; });
   const msg = pc >= 90 ? 'ممتاز، المادة ثابتة عندك.' : pc >= 70 ? 'جيد جدا. راجع الأسئلة اللي تحت وتكمل.' : EXAM ? 'شف الإجابات الصحيحة تحت، ثم أعد الأسئلة اللي أخطأت فيها.' : pc >= 50 ? 'نص الطريق. ركز على الوحدات الأقل في الأعمدة.' : 'ارجع لملخص الوحدات أولا، ثم أعد الاختبار.';
   return `<div class="slab"><div class="wrap res"><div class="score">${pc}%</div><div><h1 tabindex="-1">أجبت ${ok} من ${n}</h1><p>${msg}</p><div class="act">${bad.length ? '<button class="main" data-act="again">أعد الأسئلة الخاطئة</button>' : ''}<button data-${EXAM ? 'act="fresh"' : 'go="home"'}>اختبار جديد</button></div></div></div></div>
-  <div class="wrap quiz">${Object.keys(by).length > 1 ? `<h2>نتيجتك في كل وحدة</h2><div class="bars">${Object.keys(by).map(u => `<div><span>${+u+1}. ${NAMES[u]}</span><u><i style="width:${by[u][0] / by[u][1] * 100}%"></i></u><span>${by[u][0]}/${by[u][1]}</span></div>`).join('')}</div>` : ''}
+  <div class="wrap quiz">${Object.keys(by).length > 1 ? `<h2>${EXAM ? 'نتيجتك حسب نوع الأسئلة' : 'نتيجتك في كل وحدة'}</h2><div class="bars">${Object.keys(by).map(u => `<div><span>${+u+1}. ${NAMES[u]}</span><u><i style="width:${by[u][0] / by[u][1] * 100}%"></i></u><span>${by[u][0]}/${by[u][1]}</span></div>`).join('')}</div>` : ''}
   ${bad.length ? `<div class="sec"><h2>الأسئلة اللي أخطأت فيها</h2>${bad.map(it => wrongRow(it.id, it.ans)).join('')}</div>` : ''}</div>`;
 }
 
 function route() {
   const h = location.hash.slice(1), r = EXAM && h.match(/^rule-(\d+)$/);
-  if (EXAM ? r : h === 'rules') return EXAM ? ['rules', r[1] - 1] : ['home'];
+  if (EXAM && h === 'tests') return ['rules', 'tests'];
+  if (EXAM ? r : h === 'rules') return EXAM ? ['rules', 'rule' + (r[1] - 1)] : ['home'];
   const m = h.match(/^unit-(\d+)$/), k = m && +m[1] - 1;
   return m && U[k] ? ['unit', k] : VIEWS[h] && h !== 'unit' ? [h] : ['home'];
 }
-// قسم الإنجليزي: يفتح على الشرح، والاختبار يبدأ بكل الأسئلة أو يكمل اختبارا ما خلص
+// قسم الإنجليزي: يفتح على الشرح، وإذا ما فيه اختبار شغال يروح لأزرار الاختبارات
 function exam() {
   // اختبار محفوظ ما فيه كل الأسئلة (مثلا قبل إضافة أسئلة جديدة): يبدأ من جديد بالكل
-  if (!booted && S.quiz && !S.quiz.done && S.quiz.items.length !== U[0].q.length) S.quiz = null;
+  if (!booted && S.quiz && !S.quiz.done && !S.quiz.kind && S.quiz.items.length !== U[0].q.length) S.quiz = null;
   const v = route()[0];
-  if (v === 'quiz' && !S.quiz) { S.quiz = {mode:'now', at:0, done:false, items: pack(allOf([0]))}; save(); }
-  if (['rules','quiz','mistakes'].includes(v)) return false;
-  location.replace('#rules');
+  if (['rules','mistakes'].includes(v) || (v === 'quiz' && S.quiz)) return false;
+  location.replace(v === 'quiz' ? '#tests' : '#rules');
   return true;
 }
 function draw(keep) {
@@ -160,10 +170,18 @@ function draw(keep) {
   for (const x of ['home','rules','quiz','mistakes','terms']) { const b = document.getElementById('n-' + x); if (b) v === x ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
   document.getElementById('n-mistakes').textContent = 'أخطائي' + (S.wrong.length ? ` (${S.wrong.length})` : '');
   if (v === 'terms') { const f = document.getElementById('find'); f.oninput = filter; filter(); }
-  const at = v === 'rules' && document.getElementById('rule' + k);
+  const at = !keep && v === 'rules' && document.getElementById(k);
+  if (v === 'rules') document.getElementById('num').oninput = count;
   if (at) { at.scrollIntoView(); at.querySelector('h2').focus({preventScroll:true}); }
   else if (keep) { if (id) document.getElementById(id)?.focus({preventScroll:true}); }
   else { scrollTo(0, 0); if (booted) app.querySelector('h1')?.focus({preventScroll:true}); }
+}
+// عدد الأسئلة العشوائية من خانة الكتابة
+function count(e) {
+  const N = U[1].q.length, n = Math.floor(+e.target.value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))), b = document.getElementById('rgo'), ok = n >= 1 && n <= N;
+  b.disabled = !ok; b.textContent = ok ? 'أسئلة عشوائية: ' + nq(n) : `اكتب رقما من 1 إلى ${N}`;
+  if (ok) { S.rn = n; save(); }
+  document.querySelectorAll('[data-rn]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.rn === n));
 }
 function filter() {
   const s = document.getElementById('find').value.trim().toLowerCase(), all = U.flatMap(u => u.g).filter(([a, b]) => (a + ' ' + b).toLowerCase().includes(s));
@@ -180,6 +198,7 @@ app.parentElement.addEventListener('click', e => {
   if (d.unit) return start(allOf([+d.unit]));
   if (d.pick) { const i = +d.pick; S.pick = S.pick.includes(i) ? S.pick.filter(x => x !== i) : [...S.pick, i].sort((a, b) => a - b); save(); return draw(true); }
   if (d.set) { const [a, c] = d.set.split(',').map(Number); S.pick = U.map((_, i) => i).filter(i => i >= a && i < c); save(); return draw(true); }
+  if (d.rn) { S.rn = +d.rn; save(); return draw(true); }
   if (d.count) { S.count = +d.count; save(); return draw(true); }
   if (d.mode) { S.mode = d.mode; save(); return draw(true); }
   if (d.opt) {
@@ -194,12 +213,14 @@ app.parentElement.addEventListener('click', e => {
     again: () => start(z.items.filter(it => it.ans !== Q(it.id).right).map(it => it.id), 'now'),
     next: () => { z.at++; save(); draw(); },
     prev: () => { z.at--; save(); draw(); },
-    fresh: () => { if (S.quiz?.done) S.quiz = null; go('quiz'); },
-    out: () => { location.href = 'index.html'; },
+    fresh: () => go('tests'),
+    out: () => go('tests'),
+    period: () => start(allOf([0]), 'now'),
+    random: () => start(mixed(S.rn), 'now'),
     finish: () => { finish(); draw(); },
     quit: () => { // يحسب الأسئلة اللي جاوبت عليها فقط
       z.items = z.items.filter(it => it.ans != null);
-      if (z.items.length) { finish(); draw(); } else { S.quiz = null; save(); EXAM ? location.href = 'index.html' : go('home'); }
+      if (z.items.length) { finish(); draw(); } else { S.quiz = null; save(); go(EXAM ? 'tests' : 'home'); }
     }}[d.act];
   if (act) act();
 });
