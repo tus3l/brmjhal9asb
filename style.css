@@ -74,6 +74,14 @@ input[type=search]{width:100%;max-width:460px;min-height:48px;font-size:17px;bor
 .opt i{flex:none;width:32px;height:32px;border-radius:8px;background:var(--soft);display:grid;place-items:center;font-style:normal;font-weight:600}
 .opt span{flex:1}.opt b{font-size:14px;flex:none}
 .opt:disabled{opacity:1}
+.opt code{display:block;text-align:left;font-size:15px;line-height:1.7;overflow-wrap:anywhere}.opt:has(code){flex-wrap:wrap}.opt:has(code) span{min-width:0}.opt:has(code) b{flex:1 0 100%}
+@media(max-width:600px){.opt code{font-size:13px}.code{font-size:13px}.ln i{width:32px}}
+.code{background:#101418;color:#e8ecef;border:1px solid var(--line);border-radius:12px;padding:12px 0;margin-top:14px;overflow-x:auto;text-align:left;font-size:15px;line-height:1.9}
+.code code,.opt code,.wrong code{font-family:ui-monospace,Consolas,Menlo,monospace}
+.ln{display:flex;min-width:max-content;padding-inline:0 14px}.ln i{flex:none;width:42px;text-align:center;font-style:normal;opacity:.6;user-select:none}.ln code{white-space:pre}
+.ln.bug{background:#5b1f1a}.ln.fixed{background:#14482f}
+.hint{margin-top:12px;max-width:52ch}
+.why>p+p{margin-top:12px}
 .opt.ok{background:var(--okb);border-color:var(--ok)}.opt.ok b,.good{color:var(--ok)}
 .opt.no{background:var(--nob);border-color:var(--no)}.opt.no b,.bad{color:var(--no)}
 .why{background:var(--soft);border-radius:12px;padding:14px 18px}
