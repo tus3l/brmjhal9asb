@@ -12,7 +12,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 
 const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 // يعزل الكلمات الإنجليزية والأكواد حتى ما ينقلب ترتيبها داخل النص العربي
-const RUN = EXAM ? /[A-Za-z][\w'’,.?()\-]*(?: [A-Za-z0-9][\w'’,.?()\-]*)*/g : /(?:content:\/\/|(?:\d+ )?[@<\/#._\d]*[A-Za-z])[\w.@:\/<>()\-+*#?=,]*(?: [A-Za-z0-9<][\w.@:\/<>()\-+*#?=,]*)*/g;
+const RUN = EXAM ? /[A-Za-z][\w'’,.?()\-]*(?: [A-Za-z0-9][\w'’,.?()\-]*)*/g : /(?:content:\/\/|(?:--?|:|(?:\d+ )?[@<\/#._\d]*)[A-Za-z])[\w.@:\/<>()\-+*#?=,]*(?: (?:--)?[A-Za-z0-9<][\w.@:\/<>()\-+*#?=,]*)*/g;
 const T = s => {
   let out = '', last = 0;
   for (const m of s.matchAll(RUN)) {
@@ -26,12 +26,12 @@ const T = s => {
   }
   return out + esc(s.slice(last));
 };
-// نص السؤال والخيارات: في قسم الإنجليزي يظهر من اليسار لليمين
-const X = s => EXAM && !/[\u0600-\u06ff]/.test(s) ? `<bdi dir="ltr" lang="en">${esc(s)}</bdi>` : T(s), LTR = EXAM ? ' dir="ltr"' : '';
+// نص السؤال والخيارات: النص اللي ما فيه عربي (إنجليزي أو كود) يظهر من اليسار لليمين
+const X = s => !/[\u0600-\u06ff]/.test(s) ? `<bdi dir="ltr" lang="en">${esc(s)}</bdi>` : T(s), LTR = EXAM ? ' dir="ltr"' : '';
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const Q = id => { const [u, i] = id.split('-').map(Number), q = U[u].q[i]; return {u, text:q[0], opts: Array.isArray(q[1]) ? q[1] : ['صح','خطأ'], right: Array.isArray(q[1]) ? 0 : (q[1] ? 0 : 1), tf: !Array.isArray(q[1]), why: q[2], pic: q[3]}; };
 S.wrong = S.wrong.filter(id => { const [u, i] = id.split('-'); return U[u]?.q[i]; });
-const units = n => n + (n <= 10 ? ' وحدات' : ' وحدة'), half = U.length / 2;
+const units = n => n + (n <= 10 ? ' وحدات' : ' وحدة'), half = Math.ceil(U.length / 2);
 const nq = n => n === 1 ? 'سؤال واحد' : n === 2 ? 'سؤالان' : n <= 10 ? n + ' أسئلة' : n > 99 && n % 100 < 3 ? n + ' سؤال' : n > 99 && n % 100 < 11 ? n + ' أسئلة' : n + ' سؤالا';
 
 const pack = ids => shuffle(ids).map(id => ({id, order: Q(id).tf ? [0,1] : shuffle([0,1,2,3]), ans:null}));
